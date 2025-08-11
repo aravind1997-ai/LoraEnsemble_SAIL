@@ -1,12 +1,13 @@
 # Efficient Ensemble for Fine-tuning Language Models on Multiple Datasets
 - Authors: [Dongyue Li](https://lidongyue12138.github.io/), [Ziniu Zhang](https://ziniuzhang.github.io/), [Lu Wang](https://web.eecs.umich.edu/~wangluxy/) and [Hongyang R. Zhang](https://www.hongyangzhang.com/)
 - Paper: [arXiv](https://arxiv.org/abs/2505.21930)
+- Blog post: [EnsembleLoRA](https://virtuosoresearch.github.io/#/blogs/blog/EnsembleLoRANote)
 
 ![pipeline](./pipeline.png)
 
 ## Overview
 
-This code implements an ensemble method of low-rank adapters for adapting language models across multiple datasets. First, we develop an efficient task affinity grouping algorithm, with a first-order approximation for estimating task affinities and a clustering step to partition tasks into groups. Then, we construct an ensemble for groups of tasks, consisting of adapters fine-tuned on each group with additional boosting steps.
+This code implements an ensemble algorithm of low-rank adapters for adapting language models across multiple datasets. First, we develop an efficient task affinity grouping algorithm, with a first-order approximation for estimating task affinities and a clustering step to partition tasks into groups. Then, we construct an ensemble for groups of tasks, consisting of adapters fine-tuned on each group with additional boosting steps.
 
 ## Requirements
 
@@ -59,7 +60,7 @@ Finally, we apply a clustering algorithm to generate a partition of tasks. We pr
 
 ### Stage 2: Designing an ensemble of adapters
 
-After we generate a partition of tasks, we fine-tune one individual adapter on each cluster of tasks. This also uses the script `custom_train.py`. We show the script to train the adapters on groups in `scripts/train_v2.py`
+After generating a partition of tasks, we fine-tune one individual adapter for each cluster of tasks. This also uses the script `custom_train.py`. We show the script to train the adapters on groups in `scripts/train_v2.py`
 
 Then, we apply a gradient boosting procedure on the group with a high training error. We use the script `custom_train_boosting_model.py`. 
 
@@ -92,13 +93,13 @@ Second, we evaluate the first-order approximation errors by using the projected 
 - `--save_name` should be the same as the one used for evaluating the gradient
 
 ## Reference
-If you find this repository useful or happen to use it in a research paper, please cite our work with the following bib information
+If you find this repository useful or happen to use it in a research paper, please cite our work with the following Bib information.
 
 ```
 @article{Li2025efficient,
   title={Efficient Ensemble for Fine-tuning Language Models on Multiple Datasets},
   author={Li, Dongyue and Zhang, Ziniu and Wang, Lu and Zhang, Hongyang R},
-  booktitle={Annual Meeting of the Association for Computational Linguistics (ACL)},
+  booktitle={ACL},
   year={2025},
 }
 ```
