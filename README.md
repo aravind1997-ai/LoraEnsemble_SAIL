@@ -92,14 +92,3 @@ Second, we evaluate the first-order approximation errors by using the projected 
 - `--scale` indicates the relative distance from the pretrained initialization. This should be calculated based on the relative scale to the initialized adapters. 
 - `--save_name` should be the same as the one used for evaluating the gradient
 
-## Reference
-If you find this repository useful or happen to use it in a research paper, please cite our work with the following Bib information.
-
-```
-@article{Li2025efficient,
-  title={Efficient Ensemble for Fine-tuning Language Models on Multiple Datasets},
-  author={Li, Dongyue and Zhang, Ziniu and Wang, Lu and Zhang, Hongyang R},
-  booktitle={ACL},
-  year={2025},
-}
-```
