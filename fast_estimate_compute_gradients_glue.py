@@ -276,6 +276,33 @@ if __name__ == "__main__":
         torch.save(state_dict, model_path)
     
     start_time = time.time()
-    outputs = trainer.predict(lm, dataloaders=data_module.train_dataloader())
+    # train_dl = data_module.predict_dataloader()
+    # outputs = trainer.predict(lm, dataloaders=train_dl,return_predictions=True,datamodule=None)
+    # --- MANUAL REPLACEMENT FOR trainer.predict ---
+    print("Bypassing Trainer to avoid Sampler-Cloning bug...")
+
+# 1. Get the loader we verified has 2310 batches
+    train_dl = data_module.train_dataloader()
+
+# 2. Prepare model manually
+    lm.to("cuda")
+    lm.eval()
+
+# 3. Manual Loop
+    import torch
+    from tqdm import tqdm
+    outputs = []
+
+    for batch_idx, batch in enumerate(tqdm(train_dl, desc="Computing Gradients")):
+    # Move batch to GPU
+        batch = {k: v.to("cuda") if hasattr(v, 'to') else v for k, v in batch.items()}
+    
+    # Run the gradient step (predict_step)
+        with torch.set_grad_enabled(True):
+        # This is exactly what the trainer would have called
+            output = lm.predict_step(batch, batch_idx)
+            outputs.append(output)
+
+    print(f"Done! Processed {len(outputs)} batches.")
     end_time = time.time()
     print("Time for computing gradients & outputs", end_time - start_time)

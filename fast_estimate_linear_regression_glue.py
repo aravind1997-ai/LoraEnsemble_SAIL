@@ -99,7 +99,7 @@ def initialize_model(args):
                 bnb_4bit_use_double_quant=True,
                 bnb_4bit_quant_type='nf4'
                 )
-            model = AutoModelForCausalLM.from_pretrained(hf_key, quantization_config=quantization_config, torch_dtype=torch.bfloat16, device_map={"": args.devices[0]}) #
+            model = AutoModelForCausalLM.from_pretrained(hf_key, quantization_config=quantization_config, torch_dtype=torch.bfloat16, device_map={"": 0}) #
         else:
             model = AutoModelForCausalLM.from_pretrained(hf_key)
         model_type = "decoder"
@@ -427,7 +427,7 @@ if __name__ == "__main__":
             coef = proj_coef.flatten()
         print("L2 norm before scaling", np.linalg.norm(coef))
 
-        return coef
+        return coef,proj_coef.flatten()
 
 
     def load_gradient_features(seed, task_name, gradient_idxes):
@@ -435,10 +435,28 @@ if __name__ == "__main__":
 
         gradients = []
         for idx in gradient_idxes:
-            if os.path.exists(f"./gradients/{cur_gradients_dir}/{task_name}/train_batch_{idx}_gradients.npy"):
-                gradients.append(np.load(f"./gradients/{cur_gradients_dir}/{task_name}/train_batch_{idx}_gradients.npy"))
+            path = f"./gradients/{cur_gradients_dir}/{task_name}/train_batch_{idx}_gradients.npy"
+            if os.path.exists(path):
+            # if os.path.exists(f"./gradients/{cur_gradients_dir}/{task_name}/train_batch_{idx}_gradients.npy"):
+                # gradients.append(np.load(f"./gradients/{cur_gradients_dir}/{task_name}/train_batch_{idx}_gradients.npy"))
+                grad = np.load(path)
+            
+            # GUARD 1: Fixes the "Index 40 has 1 dimension" error
+            # Only accept 2D matrices. Skip 1D vectors.
+                if len(grad.shape) == 2:
+                    gradients.append(grad)
+                else:
+                    print(f"Skipping malformed 1D gradient at batch {idx}")
             else:
                 print(f"Gradient for ./gradients/{cur_gradients_dir}/{task_name}/train_batch_{idx}_gradients.npy does not exist")
+        # gradients = np.concatenate(gradients, axis=0)
+        # return gradients
+        # GUARD 2: Fixes the "need at least one array to concatenate" error
+        if len(gradients) == 0:
+            print(f"WARNING: No valid gradients found for {task_name}. returning zeros.")
+        # Return a zero matrix with correct width (project_gradients_dim) so the math doesn't break
+            return np.zeros((1, args.project_gradients_dim))
+
         gradients = np.concatenate(gradients, axis=0)
         return gradients
 
@@ -463,6 +481,9 @@ if __name__ == "__main__":
                 outputs.append(np.load(f"./gradients/{cur_gradients_dir}/{task_name}/train_batch_{idx}_outputs.npy"))
             else:
                 print(f"Gradient for ./gradients/{cur_gradients_dir}/{task_name}/train_batch_{idx}_outputs.npy does not exist")
+        if len(outputs) == 0:
+            print(f"WARNING: No output files found for {task_name}. Skipping as target.")
+            return None
         outputs = np.concatenate(outputs, axis=0)
         outputs = outputs[:, 0]
         outputs = outputs[outputs != 0] # in case the outputs are cut off by the maximum length
@@ -496,6 +517,8 @@ if __name__ == "__main__":
                 for task_idx in task_idxes:
                     task_gradients = load_gradient_features(seeds[trial], args.task_names[task_idx], tasks_to_indices[task_idx])
                     task_outputs = load_outputs(seeds[trial], args.task_names[task_idx], tasks_to_indices[task_idx])
+                    if task_outputs is None:
+                        continue # This skips the task if no _outputs.npy files were found
                     if len(task_gradients) > args.lr_downsample:
                         # subsample gradient features for logistic regression
                         rng = np.random.default_rng(trial)
@@ -517,12 +540,33 @@ if __name__ == "__main__":
                 gradients = np.copy(all_gradients)
                 outputs = np.copy(all_outputs) if all_outputs is not None else None
                 print("Number of gradients for logistic regression", gradients.shape)
-                coef = fit_linear_model(gradients, outputs=outputs, seed=seeds[trial], use_customized_process=args.lr_customize)
+                coef,affinities = fit_linear_model(gradients, outputs=outputs, seed=seeds[trial], use_customized_process=args.lr_customize)
                 coefs.append(coef)
+                if 'trial_affinities' not in locals(): trial_affinities = []
+                trial_affinities.append(affinities)
                 # average the coefficients
                 coefs = np.array(coefs)
                 coef = np.mean(coefs, axis=0)
+                avg_affinities = np.mean(np.array(trial_affinities), axis=0)
+                affinity_score = np.mean(avg_affinities)
+                import os
+
+# Create a global or persistent matrix if it doesn't exist
+# We assume 'full_affinity_matrix' is initialized outside this loop 
+# as np.zeros((len(task_names), len(task_names)))
+                if 'full_affinity_matrix' not in globals():
+                    global full_affinity_matrix
+                    full_affinity_matrix = np.zeros((len(args.task_names), len(args.task_names)))
+
+# Fill the row corresponding to the current target task
+# task_idxes[0] is the current target task index
+                target_idx = task_idxes[0]
+                full_affinity_matrix[target_idx] = affinity_score
                 
+                # Save the matrix to a file every time it's updated or at the very end
+                np.save("my_affinities.npy", full_affinity_matrix)
+                print(f"Updated Affinity Matrix row for task: {args.task_names[target_idx]}")
+                                
                 # evaluate task performances
                 new_state_dict = generate_state_dict(lm.model, state_dict, coef, device=lm.model.device)
                 pretrain_state_dict = state_dict

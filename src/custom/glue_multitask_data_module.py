@@ -137,6 +137,15 @@ class CasualLMInstructionCollator:
         return model_inputs
 
 class GLUEMultitaskDataModule(pl.LightningDataModule):
+    @property
+    def _is_dataloader_prepared(self) -> bool:
+        """
+        This is a 'secret' Lightning flag. 
+        Setting this to True prevents Lightning from trying to 
+        re-initialize or 'prepare' the dataloader, which is what 
+        was stripping your task_to_datasets argument.
+        """
+        return True
     
     def __init__(
         self,
@@ -229,6 +238,35 @@ class GLUEMultitaskDataModule(pl.LightningDataModule):
                     raw_datasets = load_dataset(benchmark_name, trust_remote_code=True)
                     dataset_templates = DatasetTemplates("anli")
                     print(f"{benchmark_name}/{task_name} loading completed!")
+                elif task_name == "sail_multitask_data":
+                    print(f"Loading CUSTOM local dataset {task_name}....")
+        # Load your local JSON file
+                    raw_datasets = load_dataset("json", data_files={"train": "data/sail_multitask_data.jsonl"},trust_remote_code=True)
+        # Point to your local templates
+                    
+                    dataset_templates = DatasetTemplates("sail_multitask_data")
+                    print(f"{task_name} local loading completed!")
+                # Inside GLUEMultitaskDataModule.setup()
+                elif "sail_" in task_name:
+                    print(f"Loading SPECIFIC expert dataset: {task_name}...")
+    
+    # Strict mapping: no fallback to the general multitask file
+                    path_map = {
+                        "sail_community_expert": "data/sail_community_data.jsonl",
+                        "sail_recipe_expert": "data/sail_recipe_data.jsonl",
+                        "sail_python_expert": "data/sail_python_data.jsonl"
+                        }
+    
+    # If the task_name isn't one of these three, this will raise a KeyError (Crash)
+                    target_file = path_map[task_name] 
+    
+                    if not os.path.exists(target_file):
+                        raise FileNotFoundError(f"CRITICAL: Data file {target_file} not found for {task_name}!")
+
+                    raw_datasets = load_dataset("json", data_files={"train": target_file}, trust_remote_code=True)
+                    dataset_templates = DatasetTemplates("sail_multitask_data")
+                    print(f"SUCCESS: {task_name} loaded from {target_file}")
+                
                 else:
                     print(f"loading dataset {benchmark_name}/{task_name}....")
                     raw_datasets = load_dataset(benchmark_name, task_name, trust_remote_code=True)
@@ -239,21 +277,32 @@ class GLUEMultitaskDataModule(pl.LightningDataModule):
                 raw_datasets = load_dataset(task_name, trust_remote_code=True)
                 dataset_templates = DatasetTemplates(task_name)
                 print(f"{task_name} loading completed!")
-
-            keys = list(dataset_templates.name_to_id_mapping.keys())
-            if task_is_generative_task[task_name]:
-                templates = [dataset_templates[key] for key in keys if 'ROUGE' in dataset_templates[key].metadata.metrics]
+            if task_name == "sail_multitask_data":
+                template = Template(
+                    name="defined", 
+                    jinja=task_to_instruction_template[task_name], 
+                    reference="", 
+                    answer_choices=None
+                )
+            elif "sail_" in task_name:
+    # This pulls the specialized JINJA prompt from your hardcoded glue_task_constants
+                jinja_prompt = task_to_instruction_template[task_name]
+    
+                template = Template(name="defined", jinja=jinja_prompt, reference="", answer_choices=None)
             else:
-                templates = [dataset_templates[key] for key in keys]
+                keys = list(dataset_templates.name_to_id_mapping.keys())
+                if task_is_generative_task[task_name]:
+                    templates = [dataset_templates[key] for key in keys if 'ROUGE' in dataset_templates[key].metadata.metrics]
+                else:
+                    templates = [dataset_templates[key] for key in keys]
 
-            # load the first template with answer choices
-            i = 0
-            template = templates[i]
-            while not template.answer_choices and (i + 1) < len(templates):
-                i += 1
+                # load the first template with answer choices
+                i = 0
                 template = templates[i]
-
-            # unifying labels space
+                while not template.answer_choices and (i + 1) < len(templates):
+                    i += 1
+                    template = templates[i]
+                # unifying labels space
             template = Template(name="defined", jinja=task_to_instruction_template[task_name], reference="", answer_choices = template.answer_choices)
             template.answer_choices = task_to_answer_choices[task_name]
             self.task_to_templates[task_name] = template
@@ -267,6 +316,11 @@ class GLUEMultitaskDataModule(pl.LightningDataModule):
             elif task_name == "story_cloze":
                 full_train_dataset = raw_datasets['validation']
                 predict_dataset = raw_datasets['test']
+
+            elif "sail_" in task_name:
+    # Since we only have one file, we use 'train' for both for the gradient pass
+                full_train_dataset = raw_datasets["train"]
+                predict_dataset = raw_datasets["train"]
             else:
                 if "train" not in raw_datasets:
                     raise ValueError("Requires a train dataset")
@@ -308,11 +362,15 @@ class GLUEMultitaskDataModule(pl.LightningDataModule):
                 unique_labels = list(set(label_list))
                 label2id = {label: i for i, label in enumerate(unique_labels)}
                 numeric_labels = [label2id[label] for label in label_list]
-
-                # Run stratified split
-                splitter = StratifiedShuffleSplit(n_splits=1, test_size=val_split_ratio, random_state=0)
-                train_indices, val_indices = next(splitter.split(X=np.zeros(len(numeric_labels)), y=numeric_labels))
-
+                if "sail_" in task_name:
+                    from sklearn.model_selection import ShuffleSplit
+                    splitter = ShuffleSplit(n_splits=1, test_size=val_split_ratio, random_state=0)
+                    train_indices, val_indices = next(splitter.split(X=np.zeros(len(numeric_labels))))
+                else:
+                    # Run stratified split for standard classification tasks
+                    splitter = StratifiedShuffleSplit(n_splits=1, test_size=val_split_ratio, random_state=0)
+                    train_indices, val_indices = next(splitter.split(X=np.zeros(len(numeric_labels)), y=numeric_labels))
+                
                 # Select datasets
                 train_dataset = full_train_dataset.select(train_indices)
                 eval_dataset = full_train_dataset.select(val_indices)
@@ -320,18 +378,26 @@ class GLUEMultitaskDataModule(pl.LightningDataModule):
 
             # Downsample datasets            
             if self.downsample_rate < 1.0:
+                
                 downsample_rate = self.downsample_rate if task_name != 'wic' else 0.6
                 min_sample = max(self.minimum_sample, int(downsample_rate*len(train_dataset)))
+               
                 if min_sample < len(train_dataset):
                     # Convert text labels to integers
                     label_list = train_dataset["output"] 
                     unique_labels = list(set(label_list))
                     label2id = {label: i for i, label in enumerate(unique_labels)}
                     numeric_labels = [label2id[label] for label in label_list]
-
-                    # Run stratified split
-                    splitter = StratifiedShuffleSplit(n_splits=1, test_size=(1-min_sample/len(train_dataset)), random_state=self.downsample_seed)
-                    train_indices, val_indices = next(splitter.split(X=np.zeros(len(numeric_labels)), y=numeric_labels))
+                    if  "sail_" in task_name:
+                        from sklearn.model_selection import ShuffleSplit
+                        splitter = ShuffleSplit(n_splits=1, test_size=(1-min_sample/len(train_dataset)), random_state=self.downsample_seed)
+                        train_indices, _ = next(splitter.split(X=np.zeros(len(numeric_labels))))
+                    else:
+                        splitter = StratifiedShuffleSplit(n_splits=1, test_size=(1-min_sample/len(train_dataset)), random_state=self.downsample_seed)
+                        train_indices, _ = next(splitter.split(X=np.zeros(len(numeric_labels)), y=numeric_labels))
+                    
+               
+                   
                     train_dataset = train_dataset.select(train_indices)
     
                 min_sample = max(self.minimum_sample_validation, int(downsample_rate*len(eval_dataset)))
@@ -341,11 +407,15 @@ class GLUEMultitaskDataModule(pl.LightningDataModule):
                     unique_labels = list(set(label_list))
                     label2id = {label: i for i, label in enumerate(unique_labels)}
                     numeric_labels = [label2id[label] for label in label_list]
-
-                    # Run stratified split
-                    splitter = StratifiedShuffleSplit(n_splits=1, test_size=(1-min_sample/len(eval_dataset)), random_state=self.downsample_seed)
-                    train_indices, val_indices = next(splitter.split(X=np.zeros(len(numeric_labels)), y=numeric_labels))
-                    eval_dataset = eval_dataset.select(train_indices)
+                    if  "sail_" in task_name:
+                        from sklearn.model_selection import ShuffleSplit
+                        # Use len(eval_dataset) to ensure indices stay within current bounds
+                        splitter = ShuffleSplit(n_splits=1, test_size=(1-min_sample/len(eval_dataset)), random_state=self.downsample_seed)
+                        val_indices, _ = next(splitter.split(X=np.zeros(len(eval_dataset))))
+                    else:
+                        splitter = StratifiedShuffleSplit(n_splits=1, test_size=(1-min_sample/len(eval_dataset)), random_state=self.downsample_seed)
+                        val_indices, _ = next(splitter.split(X=np.zeros(len(numeric_labels)), y=numeric_labels))
+                    eval_dataset = eval_dataset.select(val_indices)
 
                 # if self.downsample_rate < 1.0:
                 #     rng = np.random.default_rng(self.downsample_seed)
@@ -368,6 +438,10 @@ class GLUEMultitaskDataModule(pl.LightningDataModule):
         self.multitask_collator = MultitaskCollator(self.task_to_collators)
         self.multitask_train_sampler = MultitaskBatchSampler(sampler=np.arange(sum([len(dataset) for dataset in self.task_to_train_datasets.values()])), 
                                                                 batch_size=self.batch_size, drop_last=False, task_to_datasets=self.task_to_train_datasets, shuffle=True)
+        print(f"--- DEBUG START ---")
+        print(f"Task names in sampler: {self.multitask_train_sampler._task_names}")
+        print(f"Number of batches in sampler: {len(self.multitask_train_sampler)}")
+        print(f"--- DEBUG END ---")
             # self.task_to_train_datasets, self.batch_size, shuffle=True)
         self.multitask_valid_sampler = MultitaskBatchSampler(sampler=np.arange(sum([len(dataset) for dataset in self.task_to_valid_datasets.values()])), 
                                                                 batch_size=self.inference_batch_size, drop_last=False, task_to_datasets=self.task_to_valid_datasets, shuffle=False)
@@ -444,10 +518,15 @@ class GLUEMultitaskDataModule(pl.LightningDataModule):
             cur_len += len(train_dataset)
 
     def train_dataloader(self):
+        print("dataloaded--------")
+        print(self.multitask_train_dataset)
+        print(self.multitask_train_sampler)
+        print(self.multitask_collator)
         return DataLoader(
             self.multitask_train_dataset,
             batch_sampler=self.multitask_train_sampler,
             collate_fn=self.multitask_collator,
+            num_workers=0
         )
 
     def val_dataloader(self):
@@ -455,6 +534,7 @@ class GLUEMultitaskDataModule(pl.LightningDataModule):
             self.multitask_valid_dataset,
             batch_sampler=self.multitask_valid_sampler,
             collate_fn=self.multitask_collator,
+            num_workers=0
         )
 
     def test_dataloader(self):
@@ -462,5 +542,12 @@ class GLUEMultitaskDataModule(pl.LightningDataModule):
             self.multitask_test_dataset,
             batch_sampler=self.multitask_test_sampler,
             collate_fn=self.multitask_collator,
+            num_workers=0
         )
-        
+    def predict_dataloader(self):
+        print("predict-------------------")
+        """
+        Explicitly tell Lightning to use the training data and 
+        the multitask sampler when we call trainer.predict().
+        """
+        return self.train_dataloader()

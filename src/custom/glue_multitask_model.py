@@ -19,17 +19,22 @@ from pynvml import *
 
 def print_gpu_utilization():
     nvmlInit()
-    handle = nvmlDeviceGetHandleByIndex(0)
-    info = nvmlDeviceGetMemoryInfo(handle)
-    print(f"GPU 0 memory occupied: {info.used//1024**2} MB.")
+    # handle = nvmlDeviceGetHandleByIndex(0)
+    # info = nvmlDeviceGetMemoryInfo(handle)
+    # print(f"GPU 0 memory occupied: {info.used//1024**2} MB.")
 
-    handle = nvmlDeviceGetHandleByIndex(1)
-    info = nvmlDeviceGetMemoryInfo(handle)
-    print(f"GPU 1 memory occupied: {info.used//1024**2} MB.")
+    # handle = nvmlDeviceGetHandleByIndex(1)
+    # info = nvmlDeviceGetMemoryInfo(handle)
+    # print(f"GPU 1 memory occupied: {info.used//1024**2} MB.")
 
-    handle = nvmlDeviceGetHandleByIndex(2)
-    info = nvmlDeviceGetMemoryInfo(handle)
-    print(f"GPU 2 memory occupied: {info.used//1024**2} MB.")
+    # handle = nvmlDeviceGetHandleByIndex(2)
+    # info = nvmlDeviceGetMemoryInfo(handle)
+    # print(f"GPU 2 memory occupied: {info.used//1024**2} MB.")
+    device_count = nvmlDeviceGetCount()
+    for i in range(device_count):
+        handle = nvmlDeviceGetHandleByIndex(i)
+        info = nvmlDeviceGetMemoryInfo(handle)
+        print(f"GPU {i} memory occupied: {info.used//1024**2} MB.")
 
 class GLUEMultitaskModel(pl.LightningModule):
     validation_predictions: Dict

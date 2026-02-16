@@ -19,17 +19,32 @@ class MultitaskDataset(Dataset):
 
 
 class MultitaskBatchSampler(BatchSampler):
-
+    def __len__(self):
+    # This must return the total number of batches across all tasks
+        return sum(len(batches) for batches in self._train_data_list)
     def __init__(
         self,
         sampler, batch_size, drop_last,
-        task_to_datasets, shuffle=True, **kwargs
+        task_to_datasets=None, shuffle=True, **kwargs
     ):
         super(MultitaskBatchSampler, self).__init__(sampler=sampler, batch_size=batch_size, drop_last=drop_last)
-        self._task_to_datasets = task_to_datasets
+        
+        # 1. Save without the underscore so Lightning can find it via introspection
+        self.task_to_datasets = task_to_datasets 
+        self.batch_size = batch_size
+        self.drop_last = drop_last
+        self.shuffle = shuffle
+
+        # 2. Guard against NoneType for when Lightning tries to re-instantiate
+        if task_to_datasets is None:
+            self._task_names = []
+            self._datasets = []
+            self._train_data_list = []
+            return
+
+        # 3. Standard initialization
         self._task_names = list(task_to_datasets.keys())
         self._datasets = list(task_to_datasets.values())
-        self._batch_size = batch_size
 
         train_data_list = []
         for dataset in self._datasets:
@@ -37,7 +52,6 @@ class MultitaskBatchSampler(BatchSampler):
                 self._get_shuffled_index_batches(len(dataset), batch_size)
             )
         self._train_data_list = train_data_list
-        self.shuffle = shuffle
     
     @staticmethod
     def _get_shuffled_index_batches(dataset_len, batch_size):

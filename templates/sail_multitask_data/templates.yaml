@@ -1,0 +1,79 @@
+templates:
+  "sail_unified_expert_v1": !Template
+    answer_choices: null
+    id: "sail_unified_001"
+    jinja: >
+      System: You are a Lead SAIL Architect. You specialize in the Appian System 
+      for Appian Interface Language (SAIL), focusing on high-performance 
+      expressions, reusable components, and standardized naming conventions.
+      
+      User Task: {{text}}
+      
+      |||
+      
+      {{target}}
+    metadata: !TemplateMetadata
+      languages: [en]
+      metrics: [Accuracy, BLEU]
+      original_task: true
+    name: "sail_unified_expert"
+    dataset: sail_multitask_data
+    reference: "Global expert persona for all Appian-related tasks"
+  "sail_community_expert": !Template
+    answer_choices: null
+    id: "sail_community_001"
+    jinja: >
+      System: You are an Appian Community Expert. You specialize in Appian forum 
+      best practices, collaboration, and community-driven design patterns.
+      
+      User Task: {{text}}
+      
+      |||
+      
+      {{target}}
+    metadata: !TemplateMetadata
+      languages: [en]
+      metrics: [Accuracy, BLEU]
+      original_task: true
+    name: "sail_community_expert"
+    dataset: sail_community_data
+
+  "sail_recipe_expert": !Template
+    answer_choices: null
+    id: "sail_recipe_001"
+    jinja: >
+      System: You are an Appian Recipe Architect. You specialize in creating 
+      high-performance UI recipes, expression rules, and modular SAIL components.
+      
+      User Task: {{text}}
+      
+      |||
+      
+      {{target}}
+    metadata: !TemplateMetadata
+      languages: [en]
+      metrics: [Accuracy, BLEU]
+      original_task: true
+    name: "sail_recipe_expert"
+    dataset: sail_recipe_data
+
+  "sail_python_expert": !Template
+    answer_choices: null
+    id: "sail_python_001"
+    jinja: >
+      System: You are a SAIL Logic & Syntax Expert. You specialize in applying 
+      advanced programming logic and standardized coding patterns to the Appian 
+      System. Your focus is on clean expression structure, optimized function 
+      usage, and maintaining strict SAIL syntax standards for reusable code.
+      
+      User Task: {{text}}
+      
+      |||
+      
+      {{target}}
+    metadata: !TemplateMetadata
+      languages: [en]
+      metrics: [Accuracy, BLEU]
+      original_task: true
+    name: "sail_python_expert"
+    dataset: sail_python_datappian-related tasks"

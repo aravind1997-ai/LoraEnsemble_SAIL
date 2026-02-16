@@ -41,6 +41,10 @@ task_to_benchmark = {
     "anli_r1": "anli",
     "anli_r2": "anli",
     "anli_r3": "anli",
+    "sail_multitask_data": "glue",
+    "sail_community_expert": "glue",
+    "sail_recipe_expert": "glue",
+    "sail_python_expert": "glue",
 }
 
 task_to_answer_choices = {
@@ -57,6 +61,10 @@ task_to_answer_choices = {
     "anli_r1": "Yes ||| Maybe ||| No",
     "anli_r2": "Yes ||| Maybe ||| No",
     "anli_r3": "Yes ||| Maybe ||| No",
+    "sail_multitask_data": "",
+    "sail_community_expert": "",
+    "sail_recipe_expert": "",
+    "sail_python_expert": "",
 }
 
 task_to_instruction_template = {
@@ -293,7 +301,10 @@ task_to_instruction_template = {
     "fullwiki" : '''Answer the following question, \"{{question}}\", using the information\
       \ provided below.\n\n{% for sents in context.sentences %}\n  - {{sents | join(\"\
       \")}}\n{% endfor %}\n||| \n{{answer}}''',
-
+     "sail_multitask_data": "{{text}} ||| {{target}}",
+     "sail_community_expert": "{{text}} ||| {{target}}",
+     "sail_recipe_expert": "{{text}} ||| {{target}}",
+     "sail_python_expert": "{{text}} ||| {{target}}",
 
 }
     
@@ -356,5 +367,9 @@ task_is_generative_task = {
     "fullwiki": False,
     # Coreference Resolution
     "winogrande_debiased": False,
-    "quoref": False
+    "quoref": False,
+    "sail_multitask_data": True,
+    "sail_community_expert": True,
+    "sail_recipe_expert": True,
+    "sail_python_expert": True,
 }

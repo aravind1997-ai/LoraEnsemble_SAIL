@@ -1,5 +1,5 @@
 # %%
-import cvxpy as cp
+# import cvxpy as cp
 import numpy as np
 from sklearn.cluster import SpectralClustering
 from sklearn.cluster import SpectralCoclustering
@@ -80,7 +80,7 @@ def run_spectral_coclustering(task_affinities, k, use_exp=True):
         print(np.array(list(group)))
     
 # %%
-import cvxpy as cp
+# import cvxpy as cp
 import numpy as np
 
 def run_sdp_clustering(task_affinities, k):
